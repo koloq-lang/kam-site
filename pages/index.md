@@ -1,4 +1,4 @@
-<!-- description: The Koloq Actor Mesh (KAM): the actors of several Koloq programs find and call one another as the actors of one program do. Tier 0: the programs of one machine; tier 1, the cluster, under way. -->
+<!-- description: The Koloq Actor Mesh (KAM): the actors of several Koloq programs find and call one another as the actors of one program do. Tier 0: the programs of one machine. -->
 <!-- class: wrap -->
 
 <div class="hero">
@@ -8,7 +8,7 @@
 
 <p class="lead">The Koloq Actor Mesh (KAM) lets the actors of several Koloq programs find, call and supervise one another as the actors of one program do: an actor calls an actor of another program with <code>await</code>, through the contract it implements.</p>
 
-<p class="note badge">KAM @@VERSION@@: tier 0, one machine · tier 1, the cluster, under way (<a href="news.html">what's new</a>)</p>
+<p class="note badge">KAM @@VERSION@@: tier 0, the programs of one machine</p>
 
 <div class="buttons"><a class="button main" href="guide/index.html">Read the guide</a><a class="button" href="install.html">Install</a><a class="button" href="@@REPOSITORY@@">GitHub</a></div>
 
@@ -62,18 +62,14 @@ agent of the bus, `kamagent`, only keeps the directory of the names.
 ## Delivered in tiers
 
 Each tier is usable on its own and contains the ones before it. **Tier 0 is the one
-available**; **tier 1 is under way**: its parts, the members, the control plane, the leases,
-the directory and the drain, are in the library, with their guide, and a program that joins
-a cluster as a node opens the bus of the cluster; `kamagent` forms no cluster yet. The others are planned.
+available**; the others are planned.
 
 <dl class="uses">
 <div><dt>0. One machine</dt><dd>The programs of one user talk on the bus of their session, without a cluster.</dd></div>
-<div><dt>1. Many machines</dt><dd>The distributed application: the cluster, fixed placement, the directory, security. Under way: <a href="news.html">what this version gives of it</a>.</dd></div>
+<div><dt>1. Many machines</dt><dd>The distributed application: the cluster, fixed placement, the directory, security.</dd></div>
 <div><dt>2. Resident actors</dt><dd>Actors that KAM may put to sleep, move to another machine and bring back after a crash.</dd></div>
 <div><dt>3. Live migration</dt><dd>Resident actors captured while they wait on a call, and moved live.</dd></div>
 </dl>
-
-<p class="intro">What tier 0 is made of, rule by rule, is in the <a href="spec.html">specification of tier 0</a> (a PDF, in English and in French).</p>
 
 </section>
 
@@ -83,6 +79,6 @@ a cluster as a node opens the bus of the cluster; `kamagent` forms no cluster ye
 
 <p class="intro">Install Koloq and KAM, then follow the guide from your first actor on the bus to the tests of your programs.</p>
 
-<div class="buttons"><a class="button main" href="install.html">Install</a><a class="button" href="guide/index.html">Guide</a><a class="button" href="examples/index.html">Examples</a><a class="button" href="api/kam/index.html">API reference</a><a class="button" href="spec.html">Specification</a><a class="button" href="news.html">What's new</a></div>
+<div class="buttons"><a class="button main" href="install.html">Install</a><a class="button" href="guide/index.html">Guide</a><a class="button" href="examples/index.html">Examples</a><a class="button" href="api/kam/index.html">API reference</a></div>
 
 </section>

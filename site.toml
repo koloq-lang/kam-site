@@ -2,19 +2,19 @@
 # repository: the guide in doc/guide, the examples, the reference that koloq doc makes).
 [site]
 # Its address: the canonical address of each page.
-url = "https://kam.koloq.org/"
+url = "https://koloq-lang.github.io/kam/"
 # The repository the library is taken from, the tag of the version published (the one a
 # user writes in `kam = { git, tag, subdir }`: the examples, the guide, the install page
-# and tests/manifests read it here) and the branch of the tier opened.
-repository = "https://github.com/koloq-lang/mesh"
+# and tests/manifests read it here) and the branch its pages link to.
+repository = "https://github.com/koloq-lang/kam"
 tag = "v0.1.0"
-release = "release/j0"
+release = "main"
 koloq = "https://koloq.org/"
 
 # The version of kam the site is built from: its guide (doc/guide), its specification
-# (doc/spec), its examples, its changelog, and the reference that `koloq doc` makes of its
-# code. A tag or a commit: the site changes only when this line does. build.sh fetches it
-# from `repository`, or takes the checkout that KAM_SRC names.
+# (doc/spec), its examples, and the reference that `koloq doc` makes of its code. A commit
+# of the public repository (or a tag): the site changes only when this line does. build.sh
+# fetches it from `repository`, or takes the checkout that KAM_SRC names.
 [kam]
-repository = "https://github.com/koloq-lang/mesh"
-ref = "9fcc827d687b12c3b8929cba2f14f301a2987cf0"
+repository = "https://github.com/koloq-lang/kam"
+ref = "03010c76a572cae0a69bb984a70f755586374428"

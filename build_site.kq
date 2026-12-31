@@ -3,9 +3,8 @@
 program build_site
 
 // The site of KAM, built from the repository: the pages of site/pages, the guide of
-// doc/guide, a page per example of examples/, the page of the specification (doc/spec, its
-// PDF copied beside it), the changelog (CHANGELOG.md), the reference of the library that koloq doc made, and the assets
-// of site/assets, each Markdown page in the frame of site/layout.html.
+// doc/guide, a page per example of examples/, the reference of the library that koloq doc
+// made, and the assets of site/assets, each Markdown page in the frame of site/layout.html.
 // Then every link and every anchor of the site built, the reference included, is checked:
 // a link that leads nowhere in the site fails the build.
 //
@@ -20,10 +19,9 @@ import io
 import io.file
 import os
 import fs
-import fs.temp
-import process
 import encoding.toml
 import encoding.markdown
+import kqtc.doc.highlight
 
 // A page of the site: where it goes, its title and summary, the section of the navigation
 // it belongs to, and its HTML, which goes in the frame.
@@ -55,7 +53,6 @@ class Site {
     var koloq : string
     var version : string
     var koloq_build : string
-    var koloq_required : string
     var pages : map<string, string>
     var examples : map<string, string>
 
@@ -70,12 +67,6 @@ class Site {
         var manifest : encoding.toml.TomlValue = encoding.toml.parse(io.file.read_file(repo + "/kam/koloq.toml"))
         self.version = manifest.get("package").get("version").as_string()
         self.koloq_build = io.file.read_file(repo + "/tests/koloq-build").trim()
-        // The version of Koloq a user needs, as the root koloq.toml requires it: ">=V" reads "V or later".
-        var root : encoding.toml.TomlValue = encoding.toml.parse(io.file.read_file(repo + "/koloq.toml"))
-        var wanted : string = root.get("toolchain").get("required").as_string()
-        self.koloq_required = wanted.starts_with(">=")
-            ? "`" + wanted.substring(2, wanted.len()).trim() + "` or later"
-            : "`" + wanted + "`"
         self.pages = {}
         self.examples = {}
     }
@@ -83,7 +74,6 @@ class Site {
     // The words of a page that come from the repository: @@NAME@@ -> its value.
     fn fill(text : string) -> string {
         return text.replace("@@VERSION@@", version).replace("@@KOLOQ_BUILD@@", koloq_build)
-            .replace("@@KOLOQ_REQUIRED@@", koloq_required)
             .replace("@@REPOSITORY@@", repository).replace("@@TAG@@", tag).replace("@@RELEASE@@", release)
             .replace("@@KOLOQ@@", koloq)
     }
@@ -215,13 +205,13 @@ fn add_heading_ids(html : string) -> string {
 }
 
 // The Markdown of a page as HTML. The words of the repository (@@VERSION@@...) are filled in
-// first, so that the colouring, done once every page is built, sees the code as the reader does.
+// first, so that the colouring sees the code as the reader does.
 fn render(site : Site, md : string) -> string {
     var o : encoding.markdown.MarkdownOptions = encoding.markdown.MarkdownOptions()
     o.html = true
     o.tables = true
     o.lang_prefix = "language-"
-    return add_heading_ids(encoding.markdown.to_html(site.fill(md), o))
+    return add_heading_ids(highlight_blocks(encoding.markdown.to_html(site.fill(md), o)))
 }
 
 // The value of a comment `<!-- name: value -->` of a Markdown page, or "".
@@ -310,8 +300,7 @@ fn rewrite_links(site : Site, html : string, source : string, page : string) -> 
 
 fn nav_of(site : Site, page : Page) -> string {
     var items : array<string> = ["Guide|guide/index.html|guide", "Examples|examples/index.html|examples",
-        "API|api/kam/index.html|api", "Specification|spec.html|spec", "What's new|news.html|news",
-        "Install|install.html|install"]
+        "API|api/kam/index.html|api", "Install|install.html|install"]
     var out : string = ""
     for var item in items {
         var p : array<string> = item.split("|")
@@ -392,18 +381,9 @@ fn register(var site : Site) {
         site.pages["doc/guide/" + name] = "guide/" + name.substring(0, name.len() - 3) + ".html"
     }
     site.pages["doc/guide/README.md"] = "guide/index.html"
-    if fs.is_file(site.repo + "/doc/spec/README.md") {
-        site.pages["doc/spec/README.md"] = "spec.html"
-    }
-    for var name in spec_files(site) {
-        site.pages["doc/spec/" + name] = "spec/" + name
-    }
     for var name in example_names(site) {
         site.examples[name] = "examples/" + name + ".html"
         site.pages["examples/" + name + "/README.md"] = "examples/" + name + ".html"
-    }
-    if fs.is_file(site.repo + "/CHANGELOG.md") {
-        site.pages["CHANGELOG.md"] = "changelog.html"
     }
 }
 
@@ -460,56 +440,6 @@ fn guide_pages(site : Site) -> array<Page> {
     return out
 }
 
-// The files of the specification that the site serves as they are: the PDFs of doc/spec,
-// built from the sources of the specification and committed there once.
-fn spec_files(site : Site) -> array<string> {
-    var out : array<string> = []
-    var dir : string = site.repo + "/doc/spec"
-    if not fs.is_dir(dir) {
-        return out
-    }
-    var names : array<string> = fs.list_dir(dir)
-    names.sort()
-    for var name in names {
-        if name.ends_with(".pdf") {
-            out.append(name)
-        }
-    }
-    return out
-}
-
-// The page of the specification: doc/spec/README.md -> spec.html; its link to a PDF goes
-// to the copy the site serves (spec/<name>.pdf).
-fn spec_pages(site : Site) -> array<Page> {
-    var out : array<Page> = []
-    var source : string = "doc/spec/README.md"
-    if not fs.is_file(site.repo + "/" + source) {
-        return out
-    }
-    var md : string = io.file.read_file(site.repo + "/" + source)
-    var html : string = rewrite_links(site, render(site, md), source, "spec.html")
-    var description : string = meta(md, "description")
-    if description == "" {
-        description = first_paragraph(html)
-    }
-    out.append(Page("spec.html", title_of(md), description, "spec", prose(html)))
-    return out
-}
-
-// The page of the changelog: CHANGELOG.md -> changelog.html, in the section of the news; its
-// links to the guide go to its pages, the others to the public repository.
-fn changelog_pages(site : Site) -> array<Page> {
-    var out : array<Page> = []
-    var source : string = "CHANGELOG.md"
-    if not fs.is_file(site.repo + "/" + source) {
-        return out
-    }
-    var html : string = rewrite_links(site, render(site, io.file.read_file(site.repo + "/" + source)), source, "changelog.html")
-    html = html + "<nav class=\"pager\"><a class=\"prev\" href=\"news.html\">← What's new</a></nav>\n"
-    out.append(Page("changelog.html", "Changelog", "The changelog of the Koloq Actor Mesh (KAM): what changes, version by version, for the programs that use it.", "news", prose(html)))
-    return out
-}
-
 // The names of the examples: the directories of examples/ that are packages.
 fn example_names(site : Site) -> array<string> {
     var out : array<string> = []
@@ -553,7 +483,7 @@ fn user_manifest(site : Site, text : string) -> string {
 }
 
 fn code_block(language : string, text : string) -> string {
-    return "<pre><code class=\"language-" + language + "\">" + encoding.markdown.escape_html(text) + "</code></pre>\n"
+    return "<pre><code class=\"language-" + language + "\">" + highlight_code(language, text) + "</code></pre>\n"
 }
 
 // A page per example: its README.md, else its description; then its manifest and the
@@ -680,11 +610,9 @@ fn check(out : string) -> int32 {
 
 // ---- Syntax colouring --------------------------------------------------------------------
 // The blocks of code of the site get the token classes of the reference of koloq doc
-// (kd, kt, nf, s, mi, c1...), coloured by site/assets/site.css. Koloq is coloured by
-// koloq-doc, the documentation tool of the toolchain: it colours the blocks of the narrative
-// articles of a reference (--doc-dir), so every block of the site goes into one article, and
-// comes back coloured. It knows neither TOML nor the shell, which are coloured here, a line
-// at a time.
+// (kd, kt, nf, s, mi, c1...), coloured by site/assets/site.css. Koloq is coloured by the
+// highlighter of koloq doc itself (kqtc.doc.highlight, the toolchain's); it knows neither
+// TOML nor the shell, which are coloured here, a line at a time.
 
 fn span(cls : string, text : string) -> string {
     if text == "" {
@@ -864,27 +792,25 @@ fn highlight_shell(code : string) -> string {
     return out
 }
 
-// A block <pre><code class="language-X"> of a page: its language, and where its code, still
-// escaped, starts and ends.
-class Block {
-    var language : string
-    var start : int32
-    var end : int32
-
-    fn init(language : string, start : int32, end : int32) {
-        self.language = language.lower()
-        self.start = start
-        self.end = end
+// The HTML of `code` (raw text) in the language of its fence.
+fn highlight_code(language : string, code : string) -> string {
+    var l : string = language.lower()
+    if l == "koloq" || l == "kq" {
+        return kqtc.doc.highlight.highlight(code, "koloq")
     }
-
-    fn is_koloq() -> bool {
-        return language == "koloq" || language == "kq"
+    if l == "toml" {
+        return highlight_toml(code)
     }
+    if l == "sh" || l == "bash" || l == "shell" || l == "console" {
+        return highlight_shell(code)
+    }
+    return encoding.markdown.escape_html(code)
 }
 
-fn blocks_of(html : string) -> array<Block> {
+// The blocks <pre><code class="language-X"> of `html`, coloured.
+fn highlight_blocks(html : string) -> string {
     var open : string = "<pre><code class=\"language-"
-    var out : array<Block> = []
+    var out : string = ""
     var pos : int32 = 0
     while true {
         var at : int32 = html.find(open, pos)
@@ -896,112 +822,12 @@ fn blocks_of(html : string) -> array<Block> {
         if quote < 0 || end < 0 || quote > end {
             break
         }
-        out.append(Block(html.substring(at + open.len(), quote), quote + 2, end))
+        var language : string = html.substring(at + open.len(), quote)
+        var code : string = unescape_html(html.substring(quote + 2, end))
+        out = out + html.substring(pos, quote + 2) + highlight_code(language, code)
         pos = end
     }
-    return out
-}
-
-// A fence longer than any run of backticks of the code it holds.
-fn fence_for(code : string) -> string {
-    var fence : string = "```"
-    while code.contains(fence) {
-        fence = fence + "`"
-    }
-    return fence
-}
-
-// Each code of `codes`, coloured by koloq-doc: code -> HTML. An empty map, after saying why,
-// when koloq-doc fails or does not give one block back for each.
-fn colour_koloq(codes : array<string>) -> map<string, string> {
-    var out : map<string, string> = {}
-    var article : string = "# Code\n"
-    for var code in codes {
-        var fence : string = fence_for(code)
-        article = article + "\n" + fence + "koloq\n" + code + (code.ends_with("\n") ? "" : "\n") + fence + "\n"
-    }
-    using (work = fs.temp.create_dir("kamsite_code_")) {
-        fs.mkdir_all(work.path_in("src"))
-        fs.mkdir_all(work.path_in("articles"))
-        // koloq-doc writes nothing without a documented symbol.
-        io.file.write_file(work.path_in("src/code.kq"), "module code\n\n/# The code of the site. #/\nexport fn code() {{}}\n")
-        io.file.write_file(work.path_in("articles/code.md"), article)
-        var run : process.Output = process.Command.create("koloq-doc")
-            .args(["build", work.path_in("src"), "--format", "html", "-d", work.path_in("out"),
-                "--doc-dir", work.path_in("articles")])
-            .output()
-        var page : string = work.path_in("out/articles/code.html")
-        if run.code != 0 || not fs.is_file(page) {
-            io.println("site: FAILED -- koloq-doc did not colour the code (exit " + run.code.to_string() + "): "
-                + process.stdout_string(run) + process.stderr_string(run))
-            return out
-        }
-        var html : string = io.file.read_file(page)
-        var coloured : array<Block> = blocks_of(html)
-        if coloured.len() != codes.len() {
-            io.println("site: FAILED -- koloq-doc gave back " + coloured.len().to_string() + " blocks of code for "
-                + codes.len().to_string())
-            return out
-        }
-        for var i in 0..codes.len() {
-            var text : string = html.substring(coloured[i].start, coloured[i].end)
-            // The line end the article added before the closing fence.
-            if not codes[i].ends_with("\n") && text.ends_with("\n") {
-                text = text.substring(0, text.len() - 1)
-            }
-            out[codes[i]] = text
-        }
-    }
-    return out
-}
-
-// The HTML of `code` (raw text) in the language of its fence; `koloq` holds the blocks of
-// Koloq, coloured.
-fn highlight_code(block : Block, code : string, koloq : map<string, string>) -> string {
-    var l : string = block.language
-    if block.is_koloq() {
-        return koloq[code]
-    }
-    if l == "toml" {
-        return highlight_toml(code)
-    }
-    if l == "sh" || l == "bash" || l == "shell" || l == "console" {
-        return highlight_shell(code)
-    }
-    return encoding.markdown.escape_html(code)
-}
-
-// The blocks of code of every page, coloured; false when those of Koloq could not be.
-fn highlight_pages(pages : array<Page>) -> bool {
-    var codes : array<string> = []
-    var seen : map<string, bool> = {}
-    for var page in pages {
-        for var block in blocks_of(page.body) {
-            var code : string = unescape_html(page.body.substring(block.start, block.end))
-            if block.is_koloq() && not seen.contains(code) {
-                seen[code] = true
-                codes.append(code)
-            }
-        }
-    }
-    var koloq : map<string, string> = {}
-    if codes.len() > 0 {
-        koloq = colour_koloq(codes)
-        if koloq.len() == 0 {
-            return false
-        }
-    }
-    for var page in pages {
-        var out : string = ""
-        var pos : int32 = 0
-        for var block in blocks_of(page.body) {
-            var code : string = unescape_html(page.body.substring(block.start, block.end))
-            out = out + page.body.substring(pos, block.start) + highlight_code(block, code, koloq)
-            pos = block.end
-        }
-        page.body = out + page.body.substring(pos, page.body.len())
-    }
-    return true
+    return out + html.substring(pos, html.len())
 }
 
 // ---- The reference ------------------------------------------------------------------------
@@ -1068,6 +894,31 @@ fn brand_reference(out : string) -> int32 {
     return kept
 }
 
+// koloq doc writes the place of each symbol with the absolute path of its file on the machine
+// that built the reference: the published pages give it from the root of the repository.
+// The number of pages that still hold the machine's path (the build fails on any) is returned.
+fn relative_sources(out : string, repo : string) -> int32 {
+    var kept : int32 = 0
+    var root : string = repo.ends_with("/") ? repo : repo + "/"
+    for var page in fs.walk_files(out + "/api") {
+        if not page.ends_with(".html") {
+            continue
+        }
+        var file : string = out + "/api/" + page
+        var html : string = io.file.read_file(file)
+        if html.find(root, 0) < 0 {
+            continue
+        }
+        html = html.replace("<code>" + root, "<code>")
+        if html.find(root, 0) >= 0 {
+            io.println("site: FAILED -- " + file + ": it still gives the path of the repository on this machine")
+            kept = kept + 1
+        }
+        io.file.write_file(file, html)
+    }
+    return kept
+}
+
 // ---- main --------------------------------------------------------------------------------
 
 fn main() -> int32 {
@@ -1090,28 +941,22 @@ fn main() -> int32 {
     var pages : array<Page> = example_pages(site)
     pages.extend(guide_pages(site))
     pages.extend(own_pages(site))
-    pages.extend(spec_pages(site))
-    pages.extend(changelog_pages(site))
-    if not highlight_pages(pages) {
-        return 1
-    }
     fs.mkdir_all(out)
     for var page in pages {
         write_page(site, layout, out, page)
     }
     fs.copy_tree(site.repo + "/site/assets", out + "/assets")
     fs.copy_tree(args[3], out + "/api")
-    var specs : array<string> = spec_files(site)
-    if specs.len() > 0 {
-        fs.mkdir_all(out + "/spec")
+    var unbranded : int32 = brand_reference(out) + relative_sources(out, site.repo)
+    // The address of the site, for a host that reads it (GitHub Pages): a domain of its own,
+    // never the host's default address (owner.github.io/repository), which needs none.
+    var host : string = site.url.replace("https://", "")
+    if host.ends_with("/") {
+        host = host.substring(0, host.len() - 1)
     }
-    for var name in specs {
-        fs.copy(site.repo + "/doc/spec/" + name, out + "/spec/" + name)
+    if host.find("/", 0) < 0 && not host.ends_with(".github.io") {
+        io.file.write_file(out + "/CNAME", host + "\n")
     }
-    var unbranded : int32 = brand_reference(out)
-    // The address of the site, for a host that reads it (GitHub Pages).
-    var host : string = site.url.replace("https://", "").replace("/", "")
-    io.file.write_file(out + "/CNAME", host + "\n")
     io.println("site: built in " + out + ": " + pages.len().to_string() + " pages of KAM " + site.version
         + ", the reference of " + args[3])
     return (check(out) == 0 && unbranded == 0) ? 0 : 1

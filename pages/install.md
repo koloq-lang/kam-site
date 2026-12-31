@@ -1,20 +1,22 @@
-<!-- description: Install the Koloq Actor Mesh (KAM): the Koloq toolchain it is built with, the library kam as a dependency of your package, and the agent kamagent. -->
+<!-- description: Install the Koloq Actor Mesh (KAM): the Koloq toolchain it needs, the library kam as a dependency of your package, and the agent kamagent. -->
 
 # Install KAM
 
 KAM is a Koloq workspace: a library, `kam`, and its agent, `kamagent`. It needs nothing
-but Koloq: no service to install, no cluster. The parts of tier 1 need nothing more, unless
-you keep the control plane of a cluster in PostgreSQL: then the base, and a role for the
-agents ([the guide, chapter 11](guide/11-control-plane.html#postgresql)).
+but Koloq: no service to install, no cluster.
 
 ## 1. Koloq
 
-KAM @@VERSION@@ needs Koloq @@KOLOQ_REQUIRED@@: that is what its `koloq.toml` requires
-(`[toolchain] required`). It is built and checked with the build **@@KOLOQ_BUILD@@**. Install
-that build with the Koloq installer (Linux and macOS):
+KAM @@VERSION@@ needs Koloq `1.0.0-rc.3`, not published yet. Until it is, build Koloq from
+the `main` branch of its repository,
+[koloq-lang/koloq](https://github.com/koloq-lang/koloq), as its
+[`doc/BUILDING.md`](https://github.com/koloq-lang/koloq/blob/main/doc/BUILDING.md) says
+(macOS, Linux and Windows), and put its tools on the `PATH`.
+
+Once it is published, install it with the Koloq installer (Linux and macOS):
 
 ```sh
-curl -fsSL https://koloq.org/install.sh | sh -s -- --version @@KOLOQ_BUILD@@
+curl -fsSL https://koloq.org/install.sh | sh -s -- --version <build>
 ```
 
 Add `--no-use` to install it beside another build without making it the default. The other
@@ -22,7 +24,15 @@ ways to install Koloq, Windows included, are on [koloq.org](@@KOLOQ@@install/).
 
 ## 2. The library, in your package
 
-Add `kam` to the dependencies of your package, from the public repository:
+Add `kam` to the dependencies of your package, from the public repository. Until its tag
+`@@TAG@@` is published, take it from the branch `main`:
+
+```sh
+koloq add kam --git @@REPOSITORY@@ \
+    --branch main --subdir kam
+```
+
+Once the tag is published, take that version:
 
 ```sh
 koloq add kam --git @@REPOSITORY@@ \
@@ -45,7 +55,7 @@ named by `KAM_AGENT` (a `.kqx`, or a command), else `kamagent.kqx` beside the pr
 `kamagent` on the `PATH`. Build it from the repository:
 
 ```sh
-git clone --branch @@RELEASE@@ @@REPOSITORY@@ kam
+git clone @@REPOSITORY@@ kam
 cd kam
 koloq build
 export KAM_AGENT="$PWD/target/debug/kamagent.kqx"
