@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Koloq contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The site of KAM: the gate (the cases of the program of the site, the build, the links), then
+# the publication on GitHub Pages. Nothing starts by itself on a pull request; a push to main
+# publishes.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+env:
+  KOLOQ_HOME: ${{ github.workspace }}/.koloq-home
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Koloq
+        run: |
+          build="$(tr -d ' \t\r\n' < koloq-build)"
+          curl -fsSL https://koloq.org/install.sh | sh -s -- --version "$build"
+          echo "$KOLOQ_HOME/bin" >> "$GITHUB_PATH"
+      - name: The gate
+        run: tests/run_checks.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,20 @@
+# The site of KAM: what site/build_site.kq takes from here (the rest comes from the
+# repository: the guide in doc/guide, the examples, the reference that koloq doc makes).
+[site]
+# Its address: the canonical address of each page.
+url = "https://kam.koloq.org/"
+# The repository the library is taken from, the tag of the version published (the one a
+# user writes in `kam = { git, tag, subdir }`: the examples, the guide, the install page
+# and tests/manifests read it here) and the branch of the tier opened.
+repository = "https://github.com/koloq-lang/mesh"
+tag = "v0.1.0"
+release = "release/j0"
+koloq = "https://koloq.org/"
+
+# The version of kam the site is built from: its guide (doc/guide), its specification
+# (doc/spec), its examples, its changelog, and the reference that `koloq doc` makes of its
+# code. A tag or a commit: the site changes only when this line does. build.sh fetches it
+# from `repository`, or takes the checkout that KAM_SRC names.
+[kam]
+repository = "https://github.com/koloq-lang/mesh"
+ref = "9fcc827d687b12c3b8929cba2f14f301a2987cf0"
