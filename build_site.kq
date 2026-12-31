@@ -19,9 +19,10 @@ import io
 import io.file
 import os
 import fs
+import fs.temp
+import process
 import encoding.toml
 import encoding.markdown
-import kqtc.doc.highlight
 
 // A page of the site: where it goes, its title and summary, the section of the navigation
 // it belongs to, and its HTML, which goes in the frame.
@@ -205,13 +206,13 @@ fn add_heading_ids(html : string) -> string {
 }
 
 // The Markdown of a page as HTML. The words of the repository (@@VERSION@@...) are filled in
-// first, so that the colouring sees the code as the reader does.
+// first, so that the colouring, done once every page is built, sees the code as the reader does.
 fn render(site : Site, md : string) -> string {
     var o : encoding.markdown.MarkdownOptions = encoding.markdown.MarkdownOptions()
     o.html = true
     o.tables = true
     o.lang_prefix = "language-"
-    return add_heading_ids(highlight_blocks(encoding.markdown.to_html(site.fill(md), o)))
+    return add_heading_ids(encoding.markdown.to_html(site.fill(md), o))
 }
 
 // The value of a comment `<!-- name: value -->` of a Markdown page, or "".
@@ -483,7 +484,7 @@ fn user_manifest(site : Site, text : string) -> string {
 }
 
 fn code_block(language : string, text : string) -> string {
-    return "<pre><code class=\"language-" + language + "\">" + highlight_code(language, text) + "</code></pre>\n"
+    return "<pre><code class=\"language-" + language + "\">" + encoding.markdown.escape_html(text) + "</code></pre>\n"
 }
 
 // A page per example: its README.md, else its description; then its manifest and the
@@ -610,9 +611,11 @@ fn check(out : string) -> int32 {
 
 // ---- Syntax colouring --------------------------------------------------------------------
 // The blocks of code of the site get the token classes of the reference of koloq doc
-// (kd, kt, nf, s, mi, c1...), coloured by site/assets/site.css. Koloq is coloured by the
-// highlighter of koloq doc itself (kqtc.doc.highlight, the toolchain's); it knows neither
-// TOML nor the shell, which are coloured here, a line at a time.
+// (kd, kt, nf, s, mi, c1...), coloured by site/assets/site.css. Koloq is coloured by
+// koloq-doc, the documentation tool of the toolchain: it colours the blocks of the narrative
+// articles of a reference (--doc-dir), so every block of the site goes into one article, and
+// comes back coloured. It knows neither TOML nor the shell, which are coloured here, a line
+// at a time.
 
 fn span(cls : string, text : string) -> string {
     if text == "" {
@@ -792,25 +795,27 @@ fn highlight_shell(code : string) -> string {
     return out
 }
 
-// The HTML of `code` (raw text) in the language of its fence.
-fn highlight_code(language : string, code : string) -> string {
-    var l : string = language.lower()
-    if l == "koloq" || l == "kq" {
-        return kqtc.doc.highlight.highlight(code, "koloq")
+// A block <pre><code class="language-X"> of a page: its language, and where its code, still
+// escaped, starts and ends.
+class Block {
+    var language : string
+    var start : int32
+    var end : int32
+
+    fn init(language : string, start : int32, end : int32) {
+        self.language = language.lower()
+        self.start = start
+        self.end = end
     }
-    if l == "toml" {
-        return highlight_toml(code)
+
+    fn is_koloq() -> bool {
+        return language == "koloq" || language == "kq"
     }
-    if l == "sh" || l == "bash" || l == "shell" || l == "console" {
-        return highlight_shell(code)
-    }
-    return encoding.markdown.escape_html(code)
 }
 
-// The blocks <pre><code class="language-X"> of `html`, coloured.
-fn highlight_blocks(html : string) -> string {
+fn blocks_of(html : string) -> array<Block> {
     var open : string = "<pre><code class=\"language-"
-    var out : string = ""
+    var out : array<Block> = []
     var pos : int32 = 0
     while true {
         var at : int32 = html.find(open, pos)
@@ -822,12 +827,112 @@ fn highlight_blocks(html : string) -> string {
         if quote < 0 || end < 0 || quote > end {
             break
         }
-        var language : string = html.substring(at + open.len(), quote)
-        var code : string = unescape_html(html.substring(quote + 2, end))
-        out = out + html.substring(pos, quote + 2) + highlight_code(language, code)
+        out.append(Block(html.substring(at + open.len(), quote), quote + 2, end))
         pos = end
     }
-    return out + html.substring(pos, html.len())
+    return out
+}
+
+// A fence longer than any run of backticks of the code it holds.
+fn fence_for(code : string) -> string {
+    var fence : string = "```"
+    while code.contains(fence) {
+        fence = fence + "`"
+    }
+    return fence
+}
+
+// Each code of `codes`, coloured by koloq-doc: code -> HTML. An empty map, after saying why,
+// when koloq-doc fails or does not give one block back for each.
+fn colour_koloq(codes : array<string>) -> map<string, string> {
+    var out : map<string, string> = {}
+    var article : string = "# Code\n"
+    for var code in codes {
+        var fence : string = fence_for(code)
+        article = article + "\n" + fence + "koloq\n" + code + (code.ends_with("\n") ? "" : "\n") + fence + "\n"
+    }
+    using (work = fs.temp.create_dir("kamsite_code_")) {
+        fs.mkdir_all(work.path_in("src"))
+        fs.mkdir_all(work.path_in("articles"))
+        // koloq-doc writes nothing without a documented symbol.
+        io.file.write_file(work.path_in("src/code.kq"), "module code\n\n/# The code of the site. #/\nexport fn code() {{}}\n")
+        io.file.write_file(work.path_in("articles/code.md"), article)
+        var run : process.Output = process.Command.create("koloq-doc")
+            .args(["build", work.path_in("src"), "--format", "html", "-d", work.path_in("out"),
+                "--doc-dir", work.path_in("articles")])
+            .output()
+        var page : string = work.path_in("out/articles/code.html")
+        if run.code != 0 || not fs.is_file(page) {
+            io.println("site: FAILED -- koloq-doc did not colour the code (exit " + run.code.to_string() + "): "
+                + process.stdout_string(run) + process.stderr_string(run))
+            return out
+        }
+        var html : string = io.file.read_file(page)
+        var coloured : array<Block> = blocks_of(html)
+        if coloured.len() != codes.len() {
+            io.println("site: FAILED -- koloq-doc gave back " + coloured.len().to_string() + " blocks of code for "
+                + codes.len().to_string())
+            return out
+        }
+        for var i in 0..codes.len() {
+            var text : string = html.substring(coloured[i].start, coloured[i].end)
+            // The line end the article added before the closing fence.
+            if not codes[i].ends_with("\n") && text.ends_with("\n") {
+                text = text.substring(0, text.len() - 1)
+            }
+            out[codes[i]] = text
+        }
+    }
+    return out
+}
+
+// The HTML of `code` (raw text) in the language of its fence; `koloq` holds the blocks of
+// Koloq, coloured.
+fn highlight_code(block : Block, code : string, koloq : map<string, string>) -> string {
+    var l : string = block.language
+    if block.is_koloq() {
+        return koloq[code]
+    }
+    if l == "toml" {
+        return highlight_toml(code)
+    }
+    if l == "sh" || l == "bash" || l == "shell" || l == "console" {
+        return highlight_shell(code)
+    }
+    return encoding.markdown.escape_html(code)
+}
+
+// The blocks of code of every page, coloured; false when those of Koloq could not be.
+fn highlight_pages(pages : array<Page>) -> bool {
+    var codes : array<string> = []
+    var seen : map<string, bool> = {}
+    for var page in pages {
+        for var block in blocks_of(page.body) {
+            var code : string = unescape_html(page.body.substring(block.start, block.end))
+            if block.is_koloq() && not seen.contains(code) {
+                seen[code] = true
+                codes.append(code)
+            }
+        }
+    }
+    var koloq : map<string, string> = {}
+    if codes.len() > 0 {
+        koloq = colour_koloq(codes)
+        if koloq.len() == 0 {
+            return false
+        }
+    }
+    for var page in pages {
+        var out : string = ""
+        var pos : int32 = 0
+        for var block in blocks_of(page.body) {
+            var code : string = unescape_html(page.body.substring(block.start, block.end))
+            out = out + page.body.substring(pos, block.start) + highlight_code(block, code, koloq)
+            pos = block.end
+        }
+        page.body = out + page.body.substring(pos, page.body.len())
+    }
+    return true
 }
 
 // ---- The reference ------------------------------------------------------------------------
@@ -941,6 +1046,9 @@ fn main() -> int32 {
     var pages : array<Page> = example_pages(site)
     pages.extend(guide_pages(site))
     pages.extend(own_pages(site))
+    if not highlight_pages(pages) {
+        return 1
+    }
     fs.mkdir_all(out)
     for var page in pages {
         write_page(site, layout, out, page)
