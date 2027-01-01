@@ -59,6 +59,27 @@ fi
 if printf '%s' "$out" | grep -q 'FAILED -- .*banner'; then bad "the plain index of the reference was refused: $out"
 else ok "a page of the reference without banner is left alone"; fi
 
+# The specification: the PDF files of doc/spec are copied under spec/, the README is the page.
+if [ -f "$W/out1/spec/index.html" ] && grep -q 'href="kam-spec-tier-0.pdf"' "$W/out1/spec/index.html"; then ok "spec/index.html links the PDF"
+else bad "spec/index.html is missing or does not link the PDF"; fi
+if [ -f "$W/out1/spec/kam-spec-tier-0.pdf" ] && cmp -s "$W/out1/spec/kam-spec-tier-0.pdf" "$R/doc/spec/kam-spec-tier-0.pdf"; then
+    ok "the PDF of the specification is copied as it is"
+else bad "the PDF of the specification is not copied under spec/"; fi
+if grep -q 'href="spec/index.html"' "$W/out1/index.html" && grep -q '>Specification</a>' "$W/out1/guide/index.html"; then
+    ok "the menu and the home page lead to the specification"
+else bad "the menu or the home page does not lead to the specification"; fi
+
+# A version of kam without doc/spec, or with no PDF in it, is not published.
+for variant in missing empty; do
+    cp -R "$R" "$W/repo-$variant"
+    rm -rf "$W/repo-$variant/doc/spec"
+    if [ $variant = empty ]; then mkdir -p "$W/repo-$variant/doc/spec"; printf '# The specification\n' > "$W/repo-$variant/doc/spec/README.md"; fi
+    out="$(kqvm --heap-size 512M "$W/build_site.kqx" "$W/repo-$variant" "$W/out-$variant" "$W/ref-plain" 2>&1)"; got=$?
+    if [ $got != 0 ] && printf '%s' "$out" | grep -q 'FAILED -- .*doc/spec holds no PDF' && [ ! -e "$W/out-$variant/index.html" ]; then
+        ok "a kam without PDF in doc/spec ($variant) fails the build"
+    else bad "a kam without PDF in doc/spec ($variant): exit $got, said '$out'"; fi
+done
+
 # A koloq-doc that fails, put before that of the toolchain, is a failure of the build.
 mkdir -p "$W/bin"
 printf '%s\n' '#!/bin/sh' 'echo "no colour today" >&2' 'exit 3' > "$W/bin/koloq-doc"

@@ -301,7 +301,7 @@ fn rewrite_links(site : Site, html : string, source : string, page : string) -> 
 
 fn nav_of(site : Site, page : Page) -> string {
     var items : array<string> = ["Guide|guide/index.html|guide", "Examples|examples/index.html|examples",
-        "API|api/kam/index.html|api", "Install|install.html|install"]
+        "Specification|spec/index.html|spec", "API|api/kam/index.html|api", "Install|install.html|install"]
     var out : string = ""
     for var item in items {
         var p : array<string> = item.split("|")
@@ -382,10 +382,56 @@ fn register(var site : Site) {
         site.pages["doc/guide/" + name] = "guide/" + name.substring(0, name.len() - 3) + ".html"
     }
     site.pages["doc/guide/README.md"] = "guide/index.html"
+    site.pages["doc/spec/README.md"] = "spec/index.html"
+    for var name in spec_pdfs(site) {
+        site.pages["doc/spec/" + name] = "spec/" + name
+    }
     for var name in example_names(site) {
         site.examples[name] = "examples/" + name + ".html"
         site.pages["examples/" + name + "/README.md"] = "examples/" + name + ".html"
     }
+}
+
+// The PDF files of the specification: the files of doc/spec that end in .pdf, in order. None
+// (or no doc/spec) means a version of kam without specification: the build refuses it.
+fn spec_pdfs(site : Site) -> array<string> {
+    var out : array<string> = []
+    var dir : string = site.repo + "/doc/spec"
+    if fs.is_dir(dir) {
+        for var name in fs.list_dir(dir) {
+            if name.ends_with(".pdf") && fs.is_file(dir + "/" + name) {
+                out.append(name)
+            }
+        }
+    }
+    out.sort()
+    return out
+}
+
+// The specification: doc/spec/README.md -> spec/index.html, with a link to each PDF (the
+// PDF files themselves are copied under spec/ by main).
+fn spec_page(site : Site) -> Page {
+    var dir : string = site.repo + "/doc/spec"
+    var html : string = ""
+    if fs.is_file(dir + "/README.md") {
+        html = rewrite_links(site, render(site, io.file.read_file(dir + "/README.md")), "doc/spec/README.md", "spec/index.html")
+    } else {
+        html = "<h1>The specification</h1>\n"
+    }
+    var missing : string = ""
+    for var name in spec_pdfs(site) {
+        if not html.contains("href=\"" + name + "\"") {
+            missing = missing + "<li><a href=\"" + name + "\">" + encoding.markdown.escape_html(name) + "</a></li>\n"
+        }
+    }
+    if missing != "" {
+        html = html + "<h2>The PDF files</h2>\n<ul>\n" + missing + "</ul>\n"
+    }
+    var description : string = fs.is_file(dir + "/README.md") ? meta(io.file.read_file(dir + "/README.md"), "description") : ""
+    if description == "" {
+        description = "The specification of the Koloq Actor Mesh (KAM), as PDF files."
+    }
+    return Page("spec/index.html", "The specification", description, "spec", prose(html))
 }
 
 // The guide: doc/guide/README.md -> guide/index.html, each chapter NN-name.md ->
@@ -1042,9 +1088,14 @@ fn main() -> int32 {
     }
     var site : Site = Site(args[1])
     var layout : string = io.file.read_file(site.repo + "/site/layout.html")
+    if spec_pdfs(site).len() == 0 {
+        io.println("build_site: FAILED -- " + site.repo + "/doc/spec holds no PDF: the site publishes the specification of kam, and this version has none")
+        return 1
+    }
     register(site)
     var pages : array<Page> = example_pages(site)
     pages.extend(guide_pages(site))
+    pages.append(spec_page(site))
     pages.extend(own_pages(site))
     if not highlight_pages(pages) {
         return 1
@@ -1054,6 +1105,9 @@ fn main() -> int32 {
         write_page(site, layout, out, page)
     }
     fs.copy_tree(site.repo + "/site/assets", out + "/assets")
+    for var name in spec_pdfs(site) {
+        fs.copy(site.repo + "/doc/spec/" + name, out + "/spec/" + name)
+    }
     fs.copy_tree(args[3], out + "/api")
     var unbranded : int32 = brand_reference(out) + relative_sources(out, site.repo)
     // The address of the site, for a host that reads it (GitHub Pages): a domain of its own,

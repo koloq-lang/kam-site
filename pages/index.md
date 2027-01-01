@@ -10,7 +10,7 @@
 
 <p class="note badge">KAM @@VERSION@@: tier 0, the programs of one machine</p>
 
-<div class="buttons"><a class="button main" href="guide/index.html">Read the guide</a><a class="button" href="install.html">Install</a><a class="button" href="@@REPOSITORY@@">GitHub</a></div>
+<div class="buttons"><a class="button main" href="guide/index.html">Read the guide</a><a class="button" href="spec/index.html">Specification</a><a class="button" href="install.html">Install</a><a class="button" href="@@REPOSITORY@@">GitHub</a></div>
 
 </div>
 <p class="mesh-logo"><img class="on-light" src="assets/brand/koloq_mesh_logo_light.svg" width="481" height="193" alt="Koloq Actor Mesh" /><img class="on-dark" src="assets/brand/koloq_mesh_logo_dark.svg" width="481" height="193" alt="Koloq Actor Mesh" /></p>
@@ -79,6 +79,6 @@ available**; the others are planned.
 
 <p class="intro">Install Koloq and KAM, then follow the guide from your first actor on the bus to the tests of your programs.</p>
 
-<div class="buttons"><a class="button main" href="install.html">Install</a><a class="button" href="guide/index.html">Guide</a><a class="button" href="examples/index.html">Examples</a><a class="button" href="api/kam/index.html">API reference</a></div>
+<div class="buttons"><a class="button main" href="install.html">Install</a><a class="button" href="guide/index.html">Guide</a><a class="button" href="examples/index.html">Examples</a><a class="button" href="spec/index.html">Specification</a><a class="button" href="api/kam/index.html">API reference</a></div>
 
 </section>
